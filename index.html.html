@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Crypto Portfolio Tracker</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg-color: var(--tg-theme-bg-color, #121212);
+      --text-color: var(--tg-theme-text-color, #ffffff);
+      --hint-color: var(--tg-theme-hint-color, #aaaaaa);
+      --card-bg: var(--tg-theme-secondary-bg-color, #1e1e1e);
+      --button-bg: var(--tg-theme-button-color, #2481cc);
+      --button-text: var(--tg-theme-button-text-color, #ffffff);
+      --green: #2ecc71;
+      --red: #e74c3c;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg-color);
+      color: var(--text-color);
+      margin: 0;
+      padding: 12px;
+      box-sizing: border-box;
+    }
+
+    /* Навигация (Вкладки) */
+    .tabs-container {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 8px;
+      margin-bottom: 16px;
+    }
+
+    .tab-btn {
+      background: var(--card-bg);
+      color: var(--text-color);
+      border: 1px solid rgba(255,255,255,0.1);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .tab-btn.active {
+      background: var(--button-bg);
+      color: var(--button-text);
+    }
+
+    .tab-btn.add-tab {
+      background: transparent;
+      border: 1px dashed var(--hint-color);
+      color: var(--hint-color);
+    }
+
+    /* Дашборд / Карточки */
+    .card {
+      background: var(--card-bg);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .stat-box {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .stat-label {
+      font-size: 12px;
+      color: var(--hint-color);
+    }
+
+    .stat-value {
+      font-size: 18px;
+      font-weight: bold;
+      margin-top: 4px;
+    }
+
+    .green { color: var(--green); }
+    .red { color: var(--red); }
+
+    /* Таблицы */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 8px;
+      font-size: 13px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 8px 4px;
+      border-bottom: 1px solid rgba(255,255,255,0.05);
+    }
+
+    th { color: var(--hint-color); font-weight: normal; }
+
+    /* Формы */
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    input {
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.1);
+      color: var(--text-color);
+      padding: 10px;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+
+    button.submit-btn {
+      background: var(--button-bg);
+      color: var(--button-text);
+      border: none;
+      padding: 12px;
+      border-radius: 8px;
+      font-weight: bold;
+      cursor: pointer;
+      margin-top: 8px;
+    }
+
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+  </style>
+</head>
+<body>
+
+  <!-- Навигация по вкладкам -->
+  <div class="tabs-container" id="tabsHeader">
+    <button class="tab-btn active" onclick="switchTab('summary')">📊 Сводка</button>
+    <!-- Вкладки валют будут добавляться динамически -->
+    <button class="tab-btn add-tab" onclick="promptAddAsset()">+ Монета</button>
+  </div>
+
+  <!-- Вкладка: Сводка -->
+  <div id="tab-summary" class="tab-content active">
+    <div class="card">
+      <h2 style="margin-top: 0; font-size: 16px;">Общий портфель</h2>
+      <div class="summary-grid">
+        <div class="stat-box">
+          <span class="stat-label">Инвестировано</span>
+          <span class="stat-value" id="totalInvested">$0</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Текущая ценность</span>
+          <span class="stat-value" id="totalCurrentValue">$0</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Прибыль / Убыток</span>
+          <span class="stat-value" id="totalPnL">$0</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Доходность (ROI)</span>
+          <span class="stat-value" id="totalROI">0%</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top: 0; font-size: 14px; color: var(--hint-color);">Распределение активов</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Монета</th>
+            <th>Всего</th>
+            <th>Вложено</th>
+            <th>PnL</th>
+          </tr>
+        </thead>
+        <tbody id="summaryTableBody">
+          <!-- Заполняется из JS -->
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Динамический контейнер для вкладок отдельных монет -->
+  <div id="dynamicTabsContainer"></div>
+
+  <script>
+    const tg = window.Telegram.WebApp;
+    tg.expand();
+
+    // Структура данных по умолчанию
+    let store = {
+      assets: ['BTC', 'ETH'], // Список отслеживаемых монет
+      transactions: [
+        // Пример начальной транзакции
+        { id: 1, asset: 'BTC', date: '2026-08-01', amount: 0.005, buyPrice: 60000, currentPrice: 65000 },
+        { id: 2, asset: 'ETH', date: '2026-08-01', amount: 0.05, buyPrice: 3000, currentPrice: 3200 }
+      ]
+    };
+
+    // Загрузка данных из Telegram CloudStorage
+    function loadData() {
+      if (tg.CloudStorage) {
+        tg.CloudStorage.getItem('portfolio_data', (err, value) => {
+          if (!err && value) {
+            store = JSON.parse(value);
+          }
+          initApp();
+        });
+      } else {
+        const local = localStorage.getItem('portfolio_data');
+        if (local) store = JSON.parse(local);
+        initApp();
+      }
+    }
+
+    // Сохранение данных
+    function saveData() {
+      const dataStr = JSON.stringify(store);
+      if (tg.CloudStorage) {
+        tg.CloudStorage.setItem('portfolio_data', dataStr);
+      } else {
+        localStorage.setItem('portfolio_data', dataStr);
+      }
+      render();
+    }
+
+    function initApp() {
+      renderTabsHeader();
+      renderTabContents();
+      render();
+    }
+
+    // Переключение вкладок
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+
+      const activeBtn = Array.from(document.querySelectorAll('.tab-btn')).find(b => b.getAttribute('onclick')?.includes(tabId));
+      if (activeBtn) activeBtn.classList.add('active');
+
+      const activeContent = document.getElementById(`tab-${tabId}`);
+      if (activeContent) activeContent.classList.add('active');
+    }
+
+    // Добавление новой валюты
+    function promptAddAsset() {
+      const symbol = prompt("Введите тикер монеты (например: SOL, NEAR, TON):")?.toUpperCase().trim();
+      if (symbol && !store.assets.includes(symbol)) {
+        store.assets.push(symbol);
+        saveData();
+        initApp();
+        switchTab(symbol);
+      }
+    }
+
+    // Добавление транзакции
+    function addTransaction(asset) {
+      const amount = parseFloat(document.getElementById(`amount-${asset}`).value);
+      const buyPrice = parseFloat(document.getElementById(`buyPrice-${asset}`).value);
+      const currentPrice = parseFloat(document.getElementById(`currPrice-${asset}`).value);
+      const date = document.getElementById(`date-${asset}`).value || new Date().toISOString().split('T')[0];
+
+      if (!amount || !buyPrice || !currentPrice) {
+        alert("Заполните корректно все поля");
+        return;
+      }
+
+      store.transactions.push({
+        id: Date.now(),
+        asset,
+        date,
+        amount,
+        buyPrice,
+        currentPrice
+      });
+
+      // Очистка полей ввода
+      document.getElementById(`amount-${asset}`).value = '';
+      document.getElementById(`buyPrice-${asset}`).value = '';
+
+      saveData();
+    }
+
+    // Рендер кнопок вкладок
+    function renderTabsHeader() {
+      const container = document.getElementById('tabsHeader');
+      // Удаляем старые динамические кнопки
+      container.querySelectorAll('.dynamic-tab').forEach(e => e.remove());
+
+      const addBtn = container.querySelector('.add-tab');
+
+      store.assets.forEach(asset => {
+        const btn = document.createElement('button');
+        btn.className = 'tab-btn dynamic-tab';
+        btn.innerText = asset;
+        btn.onclick = () => switchTab(asset);
+        container.insertBefore(btn, addBtn);
+      });
+    }
+
+    // Рендер контента вкладок для монет
+    function renderTabContents() {
+      const container = document.getElementById('dynamicTabsContainer');
+      container.innerHTML = '';
+
+      store.assets.forEach(asset => {
+        const div = document.createElement('div');
+        div.id = `tab-${asset}`;
+        div.className = 'tab-content';
+        div.innerHTML = `
+          <div class="card">
+            <h3 style="margin-top:0;">Добавить сделку (${asset})</h3>
+            <div class="form-group">
+              <input type="date" id="date-${asset}" value="${new Date().toISOString().split('T')[0]}">
+              <input type="number" id="amount-${asset}" placeholder="Количество ${asset}" step="any">
+              <input type="number" id="buyPrice-${asset}" placeholder="Цена покупки ($)" step="any">
+              <input type="number" id="currPrice-${asset}" placeholder="Текущая цена ($)" step="any">
+              <button class="submit-btn" onclick="addTransaction('${asset}')">Сохранить покупку</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3 style="margin-top:0; font-size:14px; color:var(--hint-color);">История сделок</h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>Дата</th>
+                  <th>Кол-во</th>
+                  <th>Покупка</th>
+                  <th>Текущая</th>
+                </tr>
+              </thead>
+              <tbody id="txTable-${asset}"></tbody>
+            </table>
+          </div>
+        `;
+        container.appendChild(div);
+      });
+    }
+
+    // Полный перерасчет статистики и отображение
+    function render() {
+      let grandTotalInvested = 0;
+      let grandTotalCurrentValue = 0;
+
+      const summaryStats = {};
+      store.assets.forEach(a => summaryStats[a] = { amount: 0, invested: 0, currentValue: 0 });
+
+      // Очистка таблиц транзакций
+      store.assets.forEach(asset => {
+        const tbody = document.getElementById(`txTable-${asset}`);
+        if (tbody) tbody.innerHTML = '';
+      });
+
+      // Обработка транзакций
+      store.transactions.forEach(tx => {
+        const invested = tx.amount * tx.buyPrice;
+        const currentVal = tx.amount * tx.currentPrice;
+
+        grandTotalInvested += invested;
+        grandTotalCurrentValue += currentVal;
+
+        if (summaryStats[tx.asset]) {
+          summaryStats[tx.asset].amount += tx.amount;
+          summaryStats[tx.asset].invested += invested;
+          summaryStats[tx.asset].currentValue += currentVal;
+        }
+
+        // Рендер строки в соответствующую вкладку
+        const tbody = document.getElementById(`txTable-${tx.asset}`);
+        if (tbody) {
+          const row = document.createElement('tr');
+          row.innerHTML = `
+            <td>${tx.date}</td>
+            <td>${tx.amount}</td>
+            <td>$${tx.buyPrice}</td>
+            <td>$${tx.currentPrice}</td>
+          `;
+          tbody.appendChild(row);
+        }
+      });
+
+      // Рендер общей сводки
+      const totalPnL = grandTotalCurrentValue - grandTotalInvested;
+      const totalROI = grandTotalInvested > 0 ? (totalPnL / grandTotalInvested) * 100 : 0;
+
+      document.getElementById('totalInvested').innerText = `$${grandTotalInvested.toFixed(2)}`;
+      document.getElementById('totalCurrentValue').innerText = `$${grandTotalCurrentValue.toFixed(2)}`;
+      
+      const pnlEl = document.getElementById('totalPnL');
+      pnlEl.innerText = `${totalPnL >= 0 ? '+' : ''}$${totalPnL.toFixed(2)}`;
+      pnlEl.className = `stat-value ${totalPnL >= 0 ? 'green' : 'red'}`;
+
+      const roiEl = document.getElementById('totalROI');
+      roiEl.innerText = `${totalROI >= 0 ? '+' : ''}${totalROI.toFixed(2)}%`;
+      roiEl.className = `stat-value ${totalROI >= 0 ? 'green' : 'red'}`;
+
+      // Заполнение сводной таблицы по монетам
+      const summaryTbody = document.getElementById('summaryTableBody');
+      summaryTbody.innerHTML = '';
+
+      store.assets.forEach(asset => {
+        const stat = summaryStats[asset];
+        const pnl = stat.currentValue - stat.invested;
+        const row = document.createElement('tr');
+        row.innerHTML = `
+          <td><b>${asset}</b></td>
+          <td>${stat.amount.toFixed(4)}</td>
+          <td>$${stat.invested.toFixed(2)}</td>
+          <td class="${pnl >= 0 ? 'green' : 'red'}">${pnl >= 0 ? '+' : ''}$${pnl.toFixed(2)}</td>
+        `;
+        summaryTbody.appendChild(row);
+      });
+    }
+
+    loadData();
+  </script>
+</body>
+</html>
